@@ -238,7 +238,7 @@ func TestLimits(t *testing.T) {
 
 func TestFillDesks(t *testing.T) {
 	guests := []Guest{{Name: "a", Team: "Family", Seats: 4}, {Name: "b", Team: "Family", Seats: 4}, {Name: "c", Team: "Work", Seats: 3}, {Name: "d", Seats: 2}, {Name: "e", Answer: "no", Seats: 2}}
-	fillDesks(guests, 10)
+	FillDesks(guests, 10)
 	if guests[0].Desk != guests[1].Desk || guests[2].Desk == guests[0].Desk || guests[3].Desk != 1 || guests[4].Desk != 0 {
 		t.Errorf("%+v", guests)
 	}

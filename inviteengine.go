@@ -331,7 +331,7 @@ func (m *Module) Change(ctx context.Context, id string, change func(e *Event) er
 	err = dbtable.Tx(ctx, m.config.DB, func(tx *sql.Tx) error {
 		// A ceremony with a new name keeps its guests, one that guests need cannot go away.
 		for _, g := range guests {
-			parts, ok := moveParts(g.Parts, Parts(old.Program), Parts(e.Program))
+			parts, ok := MoveParts(g.Parts, Parts(old.Program), Parts(e.Program))
 			if !ok {
 				return bad("%s is invited only to: %s. Keep this ceremony, or change the guest first", g.Name, strings.ReplaceAll(g.Parts, "\n", ", "))
 			}
@@ -670,7 +670,7 @@ func (m *Module) FillDesks(ctx context.Context, eventID string) error {
 		return err
 	}
 	old := slices.Clone(guests)
-	fillDesks(guests, max(e.DeskSize, 1))
+	FillDesks(guests, max(e.DeskSize, 1))
 	return dbtable.Tx(ctx, m.config.DB, func(tx *sql.Tx) error {
 		for i, g := range guests {
 			if g.Desk == old[i].Desk {

@@ -64,6 +64,7 @@ await post(`/api/invites/i/${code}/answer`, {answer: "yes", people: 3, wish: "Be
 - `Open(ctx, code) (Invitation, error)`, `OpenEvent(ctx, id)`, `Answer(ctx, code, answer, people, wish)`, `Seen(ctx, code)`
 - `Door(ctx, door) (Event, error)`, `Arrive(ctx, eventID, code, seen, Guest)`, `FillDesks(ctx, eventID)`, `ClearDesks(ctx, eventID)`
 - `inviteengine.Lines(program) []Line`, `Parts(program) []string`, `Only(event, parts) Event`, `Count(guests) Totals`
+- For an own table of guests: `Ceremonies(program) (before []string, parts []Ceremony)`, `MoveParts(chosen, old, now) (string, bool)`, `inviteengine.FillDesks(guests, size)`, `guest.Coming() int64`
 
 ## Endpoints
 

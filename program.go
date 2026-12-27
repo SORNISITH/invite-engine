@@ -9,16 +9,16 @@ import (
 
 const maxDesks = 500
 
-// part [Private]: one ceremony of the program: "# Evening | ពេលល្ងាច | Garden Hall | 2027-01-30".
-type part struct {
+// Ceremony [Public]: one ceremony of the program: "# Evening | ពេលល្ងាច | Garden Hall | 2027-01-30".
+type Ceremony struct {
 	Name       string // the first name that is written, guests are saved with it
 	En, Km     string
 	Place, Day string
 	Lines      []string // with the heading
 }
 
-// ceremonies [Private]: splits a program at its headings; before = lines for everybody.
-func ceremonies(program string) (before []string, parts []part) {
+// Ceremonies [Public]: splits a program at its headings; before = lines for everybody.
+func Ceremonies(program string) (before []string, parts []Ceremony) {
 	for text := range strings.SplitSeq(program, "\n") {
 		heading, ok := strings.CutPrefix(strings.TrimSpace(text), "#")
 		if ok {
@@ -27,7 +27,7 @@ func ceremonies(program string) (before []string, parts []part) {
 				f[i] = strings.TrimSpace(f[i])
 			}
 			if name := cmp.Or(f[0], f[1]); name != "" {
-				parts = append(parts, part{Name: name, En: f[0], Km: f[1], Place: f[2], Day: f[3]})
+				parts = append(parts, Ceremony{Name: name, En: f[0], Km: f[1], Place: f[2], Day: f[3]})
 			}
 		}
 		if len(parts) == 0 {
@@ -72,7 +72,7 @@ func Lines(program string) []Line {
 
 // Parts [Public]: the names of the ceremonies, nil when there is nothing to choose.
 func Parts(program string) []string {
-	_, parts := ceremonies(program)
+	_, parts := Ceremonies(program)
 	var names []string
 	for _, p := range parts {
 		if !slices.Contains(names, p.Name) {
@@ -95,8 +95,8 @@ func Only(e Event, chosen string) Event {
 	if chosen == "" {
 		return e
 	}
-	before, parts := ceremonies(e.Program)
-	parts = slices.DeleteFunc(parts, func(p part) bool { return !invitedTo(chosen, p.Name) })
+	before, parts := Ceremonies(e.Program)
+	parts = slices.DeleteFunc(parts, func(p Ceremony) bool { return !invitedTo(chosen, p.Name) })
 	program := before
 	for _, p := range parts {
 		program = append(program, p.Lines...)
@@ -124,7 +124,7 @@ func Only(e Event, chosen string) Event {
 
 // checkParts [Private]: checks the headings of a program.
 func checkParts(program string) error {
-	_, parts := ceremonies(program)
+	_, parts := Ceremonies(program)
 	if len(parts) > 10 {
 		return bad("program: 10 ceremonies at most")
 	}
@@ -139,8 +139,8 @@ func checkParts(program string) error {
 	return nil
 }
 
-// moveParts [Private]: finds the ceremonies of a guest in a changed program, false when one is gone.
-func moveParts(chosen string, old, now []string) (string, bool) {
+// MoveParts [Public]: finds the ceremonies of a guest in a changed program, false when one is gone.
+func MoveParts(chosen string, old, now []string) (string, bool) {
 	if chosen == "" {
 		return "", true
 	}
@@ -176,8 +176,8 @@ func pickParts(chosen string, all []string) (string, error) {
 	return strings.Join(picked, "\n"), nil
 }
 
-// coming [Private]: people who need a chair, everybody who has not said no.
-func (g Guest) coming() int64 {
+// Coming [Public]: people who need a chair, everybody who has not said no.
+func (g Guest) Coming() int64 {
 	switch g.Answer {
 	case "yes":
 		return g.People
@@ -187,12 +187,12 @@ func (g Guest) coming() int64 {
 	return g.Seats
 }
 
-// fillDesks [Private]: gives a table to guests without one, a group stays together when it fits.
-func fillDesks(guests []Guest, size int64) {
+// FillDesks [Public]: gives a table to guests without one, a group stays together when it fits.
+func FillDesks(guests []Guest, size int64) {
 	used, teams, last := map[int64]int64{}, map[string]map[int64]bool{}, int64(0)
 	sit := func(g *Guest, desk int64) {
 		g.Desk = desk
-		used[desk] += g.coming()
+		used[desk] += g.Coming()
 		last = max(last, desk)
 		if teams[g.Team] == nil {
 			teams[g.Team] = map[int64]bool{}
@@ -201,10 +201,10 @@ func fillDesks(guests []Guest, size int64) {
 	}
 	open := map[string]int64{}
 	for i := range guests {
-		if g := &guests[i]; g.Desk > 0 && g.coming() > 0 {
+		if g := &guests[i]; g.Desk > 0 && g.Coming() > 0 {
 			sit(g, g.Desk)
 		} else {
-			open[g.Team] += g.coming()
+			open[g.Team] += g.Coming()
 		}
 	}
 	find := func(need int64, ok func(desk int64) bool) int64 {
@@ -217,23 +217,23 @@ func fillDesks(guests []Guest, size int64) {
 	}
 	for i := range guests {
 		g := &guests[i]
-		if g.Desk > 0 || g.coming() == 0 {
+		if g.Desk > 0 || g.Coming() == 0 {
 			continue
 		}
 		desk := int64(0)
 		if g.Team != "" {
-			desk = find(g.coming(), func(desk int64) bool { return teams[g.Team][desk] })
+			desk = find(g.Coming(), func(desk int64) bool { return teams[g.Team][desk] })
 		}
 		if desk == 0 {
-			desk = find(min(max(open[g.Team], g.coming()), size), func(int64) bool { return true })
+			desk = find(min(max(open[g.Team], g.Coming()), size), func(int64) bool { return true })
 		}
 		if desk == 0 && g.Team == "" {
-			desk = find(g.coming(), func(int64) bool { return true })
+			desk = find(g.Coming(), func(int64) bool { return true })
 		}
 		if desk == 0 {
 			desk = min(last+1, maxDesks)
 		}
-		open[g.Team] -= g.coming()
+		open[g.Team] -= g.Coming()
 		sit(g, desk)
 	}
 }
