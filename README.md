@@ -100,5 +100,5 @@ await post(`/api/invites/i/${code}/answer`, {answer: "yes", people: 3, wish: "Be
 - No pages, card designer, Excel import, payment or reminders: see `invite-app`, `card-design-api`, `import-api`, `khqr-api`, `notify-api`.
 - `data` goes to every guest of the invitation: no secrets in it.
 - Who has the link of a guest can answer for this guest.
-- `FreePeople` counts in one process. Deleting a guest gives the place back; add a rate limit before a big public start.
+- Deleting a guest gives the place back; add a rate limit before a big public start.
 - Gifts are written down, not checked.

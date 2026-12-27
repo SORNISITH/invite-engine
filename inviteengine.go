@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	authapi "github.com/SORNISITH/auth-api"
@@ -128,7 +127,6 @@ type Module struct {
 	config Config
 	events dbtable.Table[Event]
 	guests dbtable.Table[Guest]
-	adding sync.Mutex // shortcut: limits count in one process, use a row lock for more
 }
 
 // Error [Public]: a message for the user with its HTTP status.
@@ -282,17 +280,24 @@ func (m *Module) Create(ctx context.Context, e Event) (Event, error) {
 	if err := m.check(&e); err != nil {
 		return e, err
 	}
-	m.adding.Lock()
-	defer m.adding.Unlock()
-	mine, err := m.Events(ctx, e.UserID)
-	if err != nil {
-		return e, err
-	}
-	if len(mine) >= m.config.MaxEvents {
-		return e, bad("%d invitations at most, delete an old one", m.config.MaxEvents)
-	}
 	e.ID, e.Door, e.CreatedAt = newID(), newID(), time.Now().UnixMilli()
-	return e, m.events.Insert(ctx, e)
+	return e, m.locked(ctx, e.UserID, func(m *Module) error {
+		mine, err := m.Events(ctx, e.UserID)
+		if err != nil {
+			return err
+		}
+		if len(mine) >= m.config.MaxEvents {
+			return bad("%d invitations at most, delete an old one", m.config.MaxEvents)
+		}
+		return m.events.Insert(ctx, e)
+	})
+}
+
+// locked [Private]: runs fn with a module inside of a transaction, one at a time for each host.
+func (m *Module) locked(ctx context.Context, userID string, fn func(m *Module) error) error {
+	return dbtable.Locked(ctx, m.config.DB, m.config.Dialect, m.events.Name+" "+userID, func(tx dbtable.Conn) error {
+		return fn(&Module{config: m.config, events: m.events.In(tx), guests: m.guests.In(tx)})
+	})
 }
 
 // Event [Public]: returns an invitation.
@@ -435,7 +440,7 @@ func checkGuest(g *Guest, e Event) error {
 	return err
 }
 
-// room [Private]: checks the limits before people are added; the caller holds m.adding.
+// room [Private]: checks the limits before people are added; inside of m.locked.
 func (m *Module) room(ctx context.Context, e Event, rows int, people int64) error {
 	old, err := m.Guests(ctx, e.ID)
 	if err != nil {
@@ -482,14 +487,12 @@ func (m *Module) Invite(ctx context.Context, eventID string, guests []Guest) ([]
 		}
 		added[i], people = g, people+g.Seats
 	}
-	m.adding.Lock()
-	defer m.adding.Unlock()
-	if err := m.room(ctx, e, len(added), people); err != nil {
-		return nil, err
-	}
-	return added, dbtable.Tx(ctx, m.config.DB, func(tx *sql.Tx) error {
+	return added, m.locked(ctx, e.UserID, func(m *Module) error {
+		if err := m.room(ctx, e, len(added), people); err != nil {
+			return err
+		}
 		for _, g := range added {
-			if err := m.guests.In(tx).Insert(ctx, g); err != nil {
+			if err := m.guests.Insert(ctx, g); err != nil {
 				return err
 			}
 		}
@@ -499,8 +502,6 @@ func (m *Module) Invite(ctx context.Context, eventID string, guests []Guest) ([]
 
 // ChangeGuest [Public]: changes name, team, seats, parts, desk, hidden, closed and sent_at of a guest.
 func (m *Module) ChangeGuest(ctx context.Context, eventID, code string, change func(g *Guest) error) (Guest, error) {
-	m.adding.Lock()
-	defer m.adding.Unlock()
 	g, e, err := m.Guest(ctx, code)
 	if err == nil && e.ID != eventID {
 		err = ErrNotFound
@@ -508,24 +509,30 @@ func (m *Module) ChangeGuest(ctx context.Context, eventID, code string, change f
 	if err != nil {
 		return Guest{}, err
 	}
-	seats := g.Seats
-	if err := change(&g); err != nil {
-		return g, err
-	}
-	if err := checkGuest(&g, e); err != nil {
-		return g, err
-	}
-	if g.Seats > seats {
-		if err := m.room(ctx, e, 0, g.Seats-seats); err != nil {
-			return g, err
+	err = m.locked(ctx, e.UserID, func(m *Module) error {
+		if g, e, err = m.Guest(ctx, code); err != nil {
+			return err
 		}
-	}
-	// The answer stays free for the guest, who can send it at the same time.
-	if _, err = m.guests.Exec(ctx, "UPDATE {t} SET name = ?, team = ?, seats = ?, parts = ?, desk = ?, hidden = ?, closed = ?, sent_at = ?, people = CASE WHEN people > ? THEN ? ELSE people END WHERE code = ?",
-		g.Name, g.Team, g.Seats, g.Parts, g.Desk, g.Hidden, g.Closed, g.SentAt, g.Seats, g.Seats, code); err != nil {
-		return g, err
-	}
-	g, _, err = m.Guest(ctx, code)
+		seats := g.Seats
+		if err := change(&g); err != nil {
+			return err
+		}
+		if err := checkGuest(&g, e); err != nil {
+			return err
+		}
+		if g.Seats > seats {
+			if err := m.room(ctx, e, 0, g.Seats-seats); err != nil {
+				return err
+			}
+		}
+		// The answer stays free for the guest, who can send it at the same time.
+		if _, err := m.guests.Exec(ctx, "UPDATE {t} SET name = ?, team = ?, seats = ?, parts = ?, desk = ?, hidden = ?, closed = ?, sent_at = ?, people = CASE WHEN people > ? THEN ? ELSE people END WHERE code = ?",
+			g.Name, g.Team, g.Seats, g.Parts, g.Desk, g.Hidden, g.Closed, g.SentAt, g.Seats, g.Seats, code); err != nil {
+			return err
+		}
+		g, _, err = m.Guest(ctx, code)
+		return err
+	})
 	return g, err
 }
 

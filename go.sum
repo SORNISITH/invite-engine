@@ -8,8 +8,6 @@ github.com/SORNISITH/auth-ui v0.4.1 h1:sb0uG0dVG7yGGQpfl7Oz1nk1BFhwQoGarar4VSE4Y
 github.com/SORNISITH/auth-ui v0.4.1/go.mod h1:2SBOiH9jcDHjsbBcMf31GcqjKRUa9pv1cDMQveV0r9U=
 github.com/SORNISITH/db-connector v0.2.0 h1:AwHoXniZHkw+p0D6egIVaPM2m1av9WC11Q0UKDMoY6o=
 github.com/SORNISITH/db-connector v0.2.0/go.mod h1:cI3Q2iCHcQdtBELuKW59vcAfgCaYH8LIa7jozxXwaPM=
-github.com/SORNISITH/db-table v0.2.1 h1:8v8eMPIgJQOCXOUBb48Dn1eNiIyRQ3pyWB5BFMbJx2w=
-github.com/SORNISITH/db-table v0.2.1/go.mod h1:RjOXQo714us58nyIFINl3RtrBomEHZCKu/1ugFWxXB4=
 github.com/SORNISITH/guard-api v0.3.1 h1:ZGD52uhRgV5qxtxPO3UDkaKsxpq751JqvGmmb7SpEbU=
 github.com/SORNISITH/guard-api v0.3.1/go.mod h1:6xFYLXAHhG5xAOTfG6FKlYQRToKwKtOgUgaRTgniSOM=
 github.com/a-h/templ v0.3.1100 h1:lQhjVs1IL+M6QWUvojaFBd21+kzwATppSyWkWB9oHoM=
