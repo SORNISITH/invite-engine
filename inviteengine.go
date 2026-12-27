@@ -23,6 +23,7 @@ import (
 	authapi "github.com/SORNISITH/auth-api"
 	dbtable "github.com/SORNISITH/db-table"
 	guardapi "github.com/SORNISITH/guard-api"
+	"github.com/SORNISITH/kit"
 	"github.com/gin-gonic/gin"
 )
 
@@ -205,9 +206,9 @@ func newID() string { return strings.ToLower(rand.Text()) }
 
 // clean [Private]: removes letters that databases refuse and checks the length.
 func clean(name string, text *string, most int) error {
-	*text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(*text, ""), "\x00", ""), "\r\n", "\n"))
-	if len([]rune(*text)) > most {
-		return bad("%s: %d letters at most", name, most)
+	var err error
+	if *text, err = kit.Text(*text, most); err != nil {
+		return bad("%s: %v", name, err)
 	}
 	return nil
 }
@@ -245,7 +246,7 @@ func (m *Module) check(e *Event) error {
 	if _, err := time.Parse("15:04", e.Clock); e.Clock != "" && (err != nil || len(e.Clock) != 5) {
 		return bad("clock: use a time like 17:00")
 	}
-	if link, err := url.Parse(e.Map); e.Map != "" && (err != nil || link.Scheme != "https" || link.Host == "") {
+	if _, err := kit.Link(e.Map); e.Map != "" && err != nil {
 		return bad("map: use a link with https://")
 	}
 	if e.CloseIn < 0 || e.CloseIn > 3650 {

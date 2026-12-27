@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SORNISITH/kit"
 	"github.com/gin-gonic/gin"
 	"rsc.io/qr"
 )
@@ -289,19 +290,12 @@ func (m *Module) handleExport(c *gin.Context) {
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
 	_, _ = c.Writer.WriteString("\ufeff") // Excel needs it to read Khmer
-	// A text that starts like a formula would run in Excel.
-	safe := func(text string) string {
-		if text != "" && strings.ContainsAny(text[:1], "=+-@\t\r") {
-			return "'" + text
-		}
-		return text
-	}
 	number := func(n int64) string { return strconv.FormatInt(n, 10) }
 	w := csv.NewWriter(c.Writer)
 	_ = w.Write([]string{"Name", "Group", "Invited", "Answer", "People", "Wish", "Table", "Ceremonies", "Arrived", "Gift USD", "Gift KHR", "Gift note", "Link"})
 	for _, g := range guests {
-		_ = w.Write([]string{safe(g.Name), safe(g.Team), number(g.Seats), g.Answer, number(g.People), safe(g.Wish), number(g.Desk), safe(strings.ReplaceAll(g.Parts, "\n", ", ")), number(g.Arrived),
-			fmt.Sprintf("%d.%02d", g.GiftUSD/100, g.GiftUSD%100), number(g.GiftKHR), safe(g.GiftNote), m.config.GuestURL + g.Code})
+		_ = w.Write([]string{kit.Cell(g.Name), kit.Cell(g.Team), number(g.Seats), g.Answer, number(g.People), kit.Cell(g.Wish), number(g.Desk), kit.Cell(strings.ReplaceAll(g.Parts, "\n", ", ")), number(g.Arrived),
+			fmt.Sprintf("%d.%02d", g.GiftUSD/100, g.GiftUSD%100), number(g.GiftKHR), kit.Cell(g.GiftNote), m.config.GuestURL + g.Code})
 	}
 	w.Flush()
 }
@@ -341,10 +335,14 @@ func (m *Module) handleCalendar(c *gin.Context) {
 		m.answer(c, nil, err)
 		return
 	}
-	e, day := v.Event, strings.ReplaceAll(v.Event.Day, "-", "")
-	when := "DTSTART;VALUE=DATE:" + day
-	if e.Clock != "" { // without a zone it is the time at the place of the phone
-		when = "DTSTART:" + day + "T" + strings.ReplaceAll(e.Clock, ":", "") + "00"
+	e := v.Event
+	start, err := time.Parse(time.DateOnly+" 15:04", e.Day+" "+e.Clock)
+	if e.Clock == "" {
+		start, err = time.Parse(time.DateOnly, e.Day)
+	}
+	if err != nil {
+		m.answer(c, nil, err)
+		return
 	}
 	either := func(text, km string) string {
 		if text == "" {
@@ -352,13 +350,10 @@ func (m *Module) handleCalendar(c *gin.Context) {
 		}
 		return text
 	}
-	safe := strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\n", `\n`, "\r", "")
-	link := m.config.GuestURL + v.Guest.Code
-	lines := []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//invite-engine//EN", "BEGIN:VEVENT", "UID:" + v.Guest.Code + "@invite-engine", "DTSTAMP:" + time.Now().UTC().Format("20060102T150405Z"), when,
-		"SUMMARY:" + safe.Replace(strings.TrimPrefix(e.Kind+": "+either(e.Names, e.NamesKm), ": ")), "LOCATION:" + safe.Replace(either(e.Place, e.PlaceKm)), "URL:" + link, "END:VEVENT", "END:VCALENDAR", ""}
+	at := kit.Event{ID: v.Guest.Code + "@invite-engine", Title: strings.TrimPrefix(e.Kind+": "+either(e.Names, e.NamesKm), ": "), Place: either(e.Place, e.PlaceKm), URL: m.config.GuestURL + v.Guest.Code, Start: start, AllDay: e.Clock == ""}
 	c.Header("Content-Disposition", `attachment; filename="event.ics"`)
 	c.Header("Cache-Control", "no-store")
-	c.Data(http.StatusOK, "text/calendar; charset=utf-8", []byte(strings.Join(lines, "\r\n")))
+	c.Data(http.StatusOK, "text/calendar; charset=utf-8", kit.Calendar(at))
 }
 
 // handleQR [Route]: GET /api/invites/i/:code/qr.png
